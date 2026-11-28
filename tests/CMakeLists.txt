@@ -26,6 +26,10 @@ add_executable(forgecc_tests
     unit/test_main.cpp
 )
 target_link_libraries(forgecc_tests PRIVATE forgecc forgecc_cli_support)
+target_compile_options(forgecc_tests PRIVATE
+    "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>"
+    "$<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>"
+)
 add_test(NAME forgecc_tests COMMAND forgecc_tests)
 add_test(NAME forgecc_cli_compile
          COMMAND forgecc_cli compile ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/basic.fcc)

@@ -24,6 +24,10 @@ Makefile
 # Benchmark output
 /benchmarks/results/*
 !/benchmarks/results/.gitkeep
+!/benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks.csv
+!/benchmarks/results/fresh_build_2026-11-28_performance_report.md
+!/benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks_repeat.csv
+!/benchmarks/results/fresh_build_2026-11-28_performance_report_repeat.md
 
 # IDE and editor files
 .vscode/

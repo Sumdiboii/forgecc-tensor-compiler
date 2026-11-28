@@ -695,7 +695,7 @@ std::optional<std::string> CppEmitter::generate(
         return std::nullopt;
     }
 
-    LoopCodegenContext context{program, diagnostics};
+    LoopCodegenContext context{program, diagnostics, {}, {}};
     if (!validateLoopMetadata(program, context) || !program.body.validate(diagnostics)) {
         return std::nullopt;
     }

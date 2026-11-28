@@ -2,6 +2,7 @@ add_executable(forgecc_benchmarks cpu_benchmarks.cpp)
 target_link_libraries(forgecc_benchmarks PRIVATE forgecc)
 
 add_executable(forgecc_report report_performance.cpp)
+target_compile_features(forgecc_report PRIVATE cxx_std_20)
 
 if(FORGECC_BUILD_TESTS)
     add_test(NAME forgecc_report_valid

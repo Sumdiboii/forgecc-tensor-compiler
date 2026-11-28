@@ -230,23 +230,24 @@ The benchmark executable in [`benchmarks/cpu_benchmarks.cpp`](benchmarks/cpu_ben
 3. Baseline Loop IR code generation.
 4. Tiled Loop IR with tile sizes 8, 16, and 32.
 
-The Phase 10.3 run used five warmup iterations and thirty measured iterations. Timing starts immediately around each operation call, excludes input setup, output formatting, and native compilation, and uses checksums to keep results observable. The CSV retains every raw sample plus average, median, minimum, maximum, compilation time, source size, executable size, and speedup metadata.
+Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
 
-Representative verified matmul medians from [`phase10_3_performance_report.md`](benchmarks/results/phase10_3_performance_report.md), in nanoseconds:
+### Fresh build verification (2026-11-28)
 
-| Workload |    Baseline |      Tiled-8 |     Tiled-16 |     Tiled-32 |
-| -------- | ----------: | -----------: | -----------: | -----------: |
-| 8×8      |     4,477.5 |      6,911.0 |      4,249.0 |      3,717.0 |
-| 16×16    |    37,734.0 |     51,725.0 |     46,095.5 |     30,978.5 |
-| 32×32    |   163,129.0 |    234,260.0 |    239,154.0 |    196,520.5 |
-| 64×64    | 1,223,030.0 |  2,038,702.5 |  1,759,274.5 |  1,578,633.5 |
-| 128×128  | 9,648,330.0 | 14,946,083.5 | 14,082,816.0 | 12,828,010.0 |
+After selecting the `default` CMake configure preset, the current working-tree sources configured and built successfully with tests and benchmarks enabled. CTest discovered and passed all five registered tests: `forgecc_tests`, `forgecc_cli_compile`, `forgecc_cli_missing_source`, `forgecc_report_valid`, and `forgecc_report_malformed` (5/5 passed).
 
-The measurements show that tile size 32 was generally the strongest tiled configuration in this run. Tiled-32 beat the straightforward baseline for 8×8 and 16×16, but tiled implementations did not beat that baseline for 32×32 or larger tested workloads. Tiling also improved substantially over the current baseline Loop IR in several cases, although that comparison is separate from the straightforward baseline. The results demonstrate why optimization choices need measurement: tiling adds boundary and loop overhead, and its benefit depends on working-set size, dimensions, compiler output, and the host machine.
+The freshly built CLI compiled and executed [`combined.fcc`](examples/e2e/combined.fcc), producing `0, 8, 0, 14`. The invalid-shape fixture failed during semantic analysis with `matmul inner dimensions are incompatible`, as expected.
 
-The expected locality motivation is that baseline `B[k, j]` accesses stride through row-major storage, while the tiled loop processes bounded blocks and advances across columns of `B` and `C` contiguously in its inner loop. The report does not claim measured cache improvements. `perf` was available, but hardware event access was denied by `perf_event_paranoid=4`; no cache-miss, cycle, or instruction-count measurements were collected.
+The freshly built benchmark ran 14 workloads with 5 warmups and 30 measured iterations, recording 2,160 raw samples. All implementation checksums matched the baseline. Representative median kernel times from this run, in nanoseconds:
 
-Raw measurements are available in [`phase10_3_cpu_benchmarks.csv`](benchmarks/results/phase10_3_cpu_benchmarks.csv), and the regeneration commands are documented in [`benchmarks/README.md`](benchmarks/README.md).
+| Workload | Baseline | Graph IR | Loop IR | Tiled-32 |
+| -------- | -------: | -------: | ------: | -------: |
+| add-1024 | 17,210 | 16,520 | 12,793 | n/a |
+| relu-4096 | 53,049.5 | 61,328 | 71,936.5 | n/a |
+| matmul-32 | 262,040 | 265,190.5 | 588,234.5 | 334,760.5 |
+| matmul-128 | 15,902,873.5 | 16,454,605.5 | 35,618,351 | 22,637,780 |
+
+These figures are suitable for a transparent project report, but they are not evidence of a generally faster backend. On 128×128 matmul, Loop IR took about 2.24× the baseline time and tiled-32 about 1.42×. On add-1024, Loop IR was about 1.34× as fast as baseline. A second run of the freshly built benchmark showed 128×128 medians of 10,238,950.5 ns (baseline), 23,321,708.5 ns (Loop IR), and 14,534,481.5 ns (tiled-32). Absolute timings shifted between runs, but the relative result was similar: tiled-32 was around 1.6× faster than Loop IR and still around 1.42× slower than the baseline. This confirms the build, test, CLI, and benchmark paths work in this checkout, while showing performance depends on operation and workload size. The [first raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks.csv), [first report](benchmarks/results/fresh_build_2026-11-28_performance_report.md), [repeat raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks_repeat.csv), and [repeat report](benchmarks/results/fresh_build_2026-11-28_performance_report_repeat.md) contain both complete runs. Kernel time excludes input setup, output formatting, and native compilation. **Generated kernels are currently compiled without an optimization flag**: the native compiler passes `-std=c++20` but no `-O` option ([implementation](src/native/native_compiler.cpp)). Treat the measurements as the current unoptimized baseline, not the backend's optimized performance ceiling. Results are host- and load-dependent.
 
 ## 🛠️ Technology Stack
 
@@ -279,6 +280,7 @@ Raw measurements are available in [`phase10_3_cpu_benchmarks.csv`](benchmarks/re
 - Memory planning validates lifetimes and buffer reuse decisions but is not yet connected to executable storage allocation.
 - The native process implementation targets Linux/POSIX behavior and uses the system C++ compiler.
 - Benchmark results are environment-specific. Hardware-counter access was unavailable in the recorded environment.
+- Generated C++ is currently compiled without an optimization level; benchmark timings reflect the compiler's current default invocation.
 
 ## 🔭 Future Directions
 
@@ -286,6 +288,7 @@ Raw measurements are available in [`phase10_3_cpu_benchmarks.csv`](benchmarks/re
 - Add more tensor operations and richer runtime input handling.
 - Preserve generated C++ as an optional inspection artifact.
 - Add additional CPU optimization strategies and broader workload analysis.
+- Make native compiler optimization levels configurable and compare `-O0` with `-O2` against the same correctness suite and workloads.
 - Explore a CUDA backend only after the CPU pipeline and measurements justify it.
 
 ---

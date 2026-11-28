@@ -111,7 +111,7 @@ void runTiledMatmul(const std::string& name, std::size_t rows, std::size_t share
 void testElementwiseOperations() {
     const TensorReference left = forgecc::test::deterministicTensor({2, 3});
     const TensorReference right = forgecc::test::deterministicTensor({2, 3});
-    for (const auto [operation, symbol] : std::vector<std::pair<std::string, char>>{
+    for (const auto& [operation, symbol] : std::vector<std::pair<std::string, char>>{
              {"add", '+'}, {"subtract", '-'}, {"multiply", '*'}, {"divide", '/'}}) {
         const std::string source = std::string("A: f32[2, 3]\nB: f32[2, 3]\nout = A ") + symbol +
                                    " B\n";
@@ -127,7 +127,7 @@ void testReluWithNegativePositiveAndZeroValues() {
 }
 
 void testMatrixMultiplicationAtMultipleSizes() {
-    for (const auto [rows, shared, columns] :
+    for (const auto& [rows, shared, columns] :
          std::vector<std::tuple<std::size_t, std::size_t, std::size_t>>{
              {2, 2, 2}, {2, 3, 2}, {3, 2, 4}, {1, 3, 1}, {4, 3, 5}}) {
         const TensorReference left = forgecc::test::deterministicTensor({rows, shared});
@@ -159,7 +159,7 @@ void testTiledMatrixMultiplicationAtMultipleSizesAndTileSizes() {
     const std::vector<std::tuple<std::size_t, std::size_t, std::size_t>> shapes = {
         {2, 2, 2}, {2, 3, 2}, {3, 2, 4}, {1, 3, 1}, {4, 3, 5}};
     const std::vector<std::size_t> tileSizes = {1, 2, 4, 8};
-    for (const auto [rows, shared, columns] : shapes) {
+    for (const auto& [rows, shared, columns] : shapes) {
         const TensorReference left = forgecc::test::deterministicTensor({rows, shared});
         const TensorReference right = forgecc::test::deterministicTensor({shared, columns});
         const auto expected = forgecc::test::matmul(left, right);
