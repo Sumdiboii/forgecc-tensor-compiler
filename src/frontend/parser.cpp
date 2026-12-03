@@ -232,20 +232,6 @@ ExpressionPtr Parser::parseParenthesized() {
     return std::make_unique<ParenthesizedExpression>(std::move(expression), openingToken.location);
 }
 
-StatementPtr Parser::parseAssignment() {
-    StatementPtr statement = parseAssignmentBody();
-    if (!statement) {
-        return nullptr;
-    }
-
-    if (!atEnd()) {
-        reportError(currentToken().location, "unexpected token after assignment");
-        return nullptr;
-    }
-
-    return statement;
-}
-
 StatementPtr Parser::parseAssignmentBody() {
     const Token targetToken = advance();
     advance();

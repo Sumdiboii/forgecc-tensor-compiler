@@ -68,12 +68,13 @@ std::optional<semantic::TensorType> SemanticAnalyzer::inferExpression(const Expr
     switch (expression.kind()) {
     case ExpressionKind::Identifier: {
         const auto& identifier = static_cast<const IdentifierExpression&>(expression);
-        if (symbols_.lookup(identifier.name) == nullptr) {
+        const semantic::Symbol* symbol = symbols_.lookup(identifier.name);
+        if (symbol == nullptr) {
             reportError(identifier.location(), "undeclared identifier '" + identifier.name + "'");
             return std::nullopt;
         }
 
-        return symbols_.lookup(identifier.name)->type;
+        return symbol->type;
     }
     case ExpressionKind::NumericLiteral:
         return std::nullopt;

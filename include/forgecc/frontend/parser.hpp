@@ -37,7 +37,6 @@ private:
     [[nodiscard]] ExpressionPtr parseNumber();
     [[nodiscard]] ExpressionPtr parseParenthesized();
     [[nodiscard]] StatementPtr parseStatementBody();
-    [[nodiscard]] StatementPtr parseAssignment();
     [[nodiscard]] StatementPtr parseAssignmentBody();
     [[nodiscard]] StatementPtr parseDeclarationBody();
     void reportError(common::SourceLocation location, std::string message);
