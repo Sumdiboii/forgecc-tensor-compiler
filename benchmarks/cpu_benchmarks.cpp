@@ -224,28 +224,21 @@ std::string inputInitialization(std::string_view namespaceName, std::string_view
     return source;
 }
 
-std::string timedBlock(std::string_view implementation, std::string_view function,
-                       std::string_view namespaceName, std::string_view tensorNamespace,
-                       const Workload& workload,
-                       const TensorType& leftType, const TensorType& rightType,
-                       std::size_t outputId, std::size_t warmup, std::size_t iterations) {
+std::string timedImplementation(std::string_view function, std::string_view namespaceName,
+                                std::string_view tensorNamespace, const Workload& workload,
+                                const TensorType& leftType, const TensorType& rightType,
+                                std::size_t outputId) {
     const std::string prefix = std::string(namespaceName) + "_";
-    std::string source = "  {\n";
+    const std::string runner = "run_" + std::string(namespaceName);
+    const std::string checksum = "checksum_" + std::string(namespaceName);
+    std::string source;
     source += inputInitialization(tensorNamespace, prefix + "input_0", leftType);
     if (workload.kind != WorkloadKind::Relu) {
         source += inputInitialization(tensorNamespace, prefix + "input_1", rightType);
     }
     source += "    " + std::string(tensorNamespace) + "::Tensor " + prefix + "output_" +
               std::to_string(outputId) + ";\n";
-    source += "    for (std::size_t warmup = 0; warmup < " + std::to_string(warmup) +
-              "; ++warmup) {\n";
-    source += "      " + std::string(function) + "(" + prefix + "input_0";
-    if (workload.kind != WorkloadKind::Relu) {
-        source += ", " + prefix + "input_1";
-    }
-    source += ", " + prefix + "output_" + std::to_string(outputId) + ");\n    }\n";
-    source += "    for (std::size_t iteration = 0; iteration < " +
-              std::to_string(iterations) + "; ++iteration) {\n";
+    source += "    const auto " + runner + " = [&]() {\n";
     source += "      const auto start = std::chrono::steady_clock::now();\n";
     source += "      " + std::string(function) + "(" + prefix + "input_0";
     if (workload.kind != WorkloadKind::Relu) {
@@ -253,24 +246,22 @@ std::string timedBlock(std::string_view implementation, std::string_view functio
     }
     source += ", " + prefix + "output_" + std::to_string(outputId) + ");\n";
     source += "      const auto end = std::chrono::steady_clock::now();\n";
-    source += "      const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();\n";
-    source += "      std::cout << \"RESULT," + std::string(implementation) +
-              ",\" << iteration << \",\" << elapsed << \"\\n\";\n";
-    source += "    }\n";
+    source += "      return std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();\n";
+    source += "    };\n";
+    source += "    const auto " + checksum + " = [&]() {\n";
     source += "    float checksum = 0.0F;\n";
     source += "    for (const float value : " + prefix + "output_" +
               std::to_string(outputId) + ".data) {\n";
     source += "      checksum += value;\n    }\n";
-    source += "    volatile float consumedChecksum = checksum;\n";
-    source += "    std::cout << \"CHECKSUM," + std::string(implementation) +
-              ",\" << consumedChecksum << \"\\n\";\n  }\n";
+    source += "    return checksum;\n    };\n";
     return source;
 }
 
 std::string makeHarness(const Workload& workload, const Graph& graph,
                         std::string graphSource, std::string loopSource,
                         const std::vector<LoopVariant>& tiledVariants,
-                        std::size_t warmup, std::size_t iterations) {
+                        std::size_t warmup, std::size_t iterations,
+                        std::size_t workloadIndex) {
     const ValueId outputId = graph.outputs().front();
     const TensorType& leftType = graph.value(0).type;
     const TensorType& rightType = workload.kind == WorkloadKind::Relu
@@ -286,19 +277,70 @@ std::string makeHarness(const Workload& workload, const Graph& graph,
     source += "#include <chrono>\n#include <iostream>\n\n";
     source += baseline;
     source += "int main() {\n";
-    source += timedBlock("baseline", "baseline_compute", "baseline", "forgecc_optimized",
-                         workload, leftType,
-                         rightType, outputId, warmup, iterations);
-    source += timedBlock("optimized", "forgecc_optimized::compute", "optimized",
-                         "forgecc_optimized", workload,
-                         leftType, rightType, outputId, warmup, iterations);
-    source += timedBlock("forgecc", "forgecc_loop::compute", "loop", "forgecc_loop", workload,
-                         leftType,
-                         rightType, outputId, warmup, iterations);
+    struct TimedImplementation {
+        std::string name;
+        std::string runner;
+    };
+    std::vector<TimedImplementation> implementations{
+        {"baseline", "run_baseline"},
+        {"optimized", "run_forgecc_optimized"},
+        {"forgecc", "run_forgecc_loop"},
+    };
+    source += timedImplementation("baseline_compute", "baseline",
+                                  "forgecc_optimized", workload, leftType, rightType,
+                                  outputId);
+    source += timedImplementation("forgecc_optimized::compute", "forgecc_optimized",
+                                  "forgecc_optimized", workload, leftType, rightType,
+                                  outputId);
+    source += timedImplementation("forgecc_loop::compute", "forgecc_loop",
+                                  "forgecc_loop", workload, leftType, rightType,
+                                  outputId);
     for (const LoopVariant& variant : tiledVariants) {
-        source += timedBlock(variant.implementation, variant.namespaceName + "::compute",
-                             variant.namespaceName, variant.namespaceName, workload, leftType,
-                             rightType, outputId, warmup, iterations);
+        const std::string runner = "run_" + variant.namespaceName;
+        implementations.push_back({variant.implementation, runner});
+        source += timedImplementation(variant.namespaceName + "::compute",
+                                      variant.namespaceName, variant.namespaceName,
+                                      workload, leftType, rightType, outputId);
+    }
+    source += "    for (std::size_t iteration = 0; iteration < " +
+              std::to_string(warmup) + "; ++iteration) {\n";
+    source += "      for (std::size_t offset = 0; offset < " +
+              std::to_string(implementations.size()) + "; ++offset) {\n";
+    source += "        const std::size_t implementationIndex = (iteration + offset + " +
+              std::to_string(workloadIndex) + ") % " +
+              std::to_string(implementations.size()) + ";\n";
+    source += "        switch (implementationIndex) {\n";
+    for (std::size_t index = 0; index < implementations.size(); ++index) {
+        source += "        case " + std::to_string(index) + ":\n";
+        source += "          static_cast<void>(" + implementations[index].runner + "());\n";
+        source += "          break;\n";
+    }
+    source += "        }\n      }\n    }\n";
+    source += "    for (std::size_t iteration = 0; iteration < " +
+              std::to_string(iterations) + "; ++iteration) {\n";
+    source += "      for (std::size_t offset = 0; offset < " +
+              std::to_string(implementations.size()) + "; ++offset) {\n";
+    source += "        const std::size_t implementationIndex = (iteration + offset + " +
+              std::to_string(workloadIndex) + ") % " +
+              std::to_string(implementations.size()) + ";\n";
+    source += "        switch (implementationIndex) {\n";
+    for (std::size_t index = 0; index < implementations.size(); ++index) {
+        const TimedImplementation& implementation = implementations[index];
+        source += "        case " + std::to_string(index) + ":\n";
+        source += "          std::cout << \"RESULT," + implementation.name +
+                  ",\" << iteration << \",\" << " + implementation.runner + "() << \"\\n\";\n";
+        source += "          break;\n";
+    }
+    source += "        }\n      }\n    }\n";
+    for (const TimedImplementation& implementation : implementations) {
+        const std::string checksumName =
+            "checksum_" + implementation.runner.substr(std::string("run_").size());
+        const std::string variableName =
+            implementation.runner.substr(std::string("run_").size());
+        source += "    volatile float consumed_" + variableName + " = " +
+                  checksumName + "();\n";
+        source += "    std::cout << \"CHECKSUM," + implementation.name +
+                  ",\" << consumed_" + variableName + " << \"\\n\";\n";
     }
     source += "  return 0;\n}\n";
     return source;
@@ -485,7 +527,8 @@ std::optional<WorkloadResult> runWorkload(const Workload& workload, const Option
     const std::string source = makeHarness(workload, optimizedGraph,
                                            std::move(*graphSource), std::move(*loopSource),
                                            tiledVariants,
-                                           options.warmupIterations, options.measuredIterations);
+                                           options.warmupIterations, options.measuredIterations,
+                                           workloadIndex);
     const auto outputPath = std::filesystem::current_path() /
                             (".forgecc-benchmark-" + std::to_string(getpid()) + "-" +
                              std::to_string(workloadIndex));

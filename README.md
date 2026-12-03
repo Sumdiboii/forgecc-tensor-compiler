@@ -232,13 +232,13 @@ The benchmark executable in [`benchmarks/cpu_benchmarks.cpp`](benchmarks/cpu_ben
 3. Baseline Loop IR code generation.
 4. Tiled Loop IR with tile sizes 8, 16, and 32.
 
-Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Timed calls include result allocation and copying to the caller output; the straightforward baseline uses a temporary result and copy to match the generated implementations' allocation/copy boundary. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
+Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Timed calls include result allocation and copying to the caller output; the straightforward baseline uses a temporary result and copy to match the generated implementations' allocation/copy boundary. Warm-up and measured calls use a rotating implementation order with a workload-specific starting offset to reduce position bias. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
 
 ### Fresh build verification (2026-11-28)
 
 After selecting the `default` CMake configure preset, the current working-tree sources configured and built successfully with tests and benchmarks enabled. CTest discovered and passed all five registered tests: `forgecc_tests`, `forgecc_cli_compile`, `forgecc_cli_missing_source`, `forgecc_report_valid`, and `forgecc_report_malformed` (5/5 passed).
 
-The checked-in benchmark runs below were captured before the baseline allocation/copy behavior was aligned with generated implementations. Treat those measurements as historical; regenerate the benchmark CSV and report before comparing results under the current methodology.
+The checked-in benchmark runs below were captured before the baseline allocation/copy behavior and rotating implementation order were added. Treat those measurements as historical; regenerate the benchmark CSV and report before comparing results under the current methodology.
 
 The freshly built CLI compiled and executed [`combined.fcc`](examples/e2e/combined.fcc), producing `0, 8, 0, 14`. The invalid-shape fixture failed during semantic analysis with `matmul inner dimensions are incompatible`, as expected.
 

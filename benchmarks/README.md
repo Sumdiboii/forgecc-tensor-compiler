@@ -32,6 +32,11 @@ The default inputs are deterministic and the measured output is consumed
 through a checksum. The Phase 10.3 comparison uses five warm-up iterations
 and thirty measured iterations unless overridden on the command line.
 
+Warm-up and measured calls are interleaved in a rotating implementation order:
+each implementation moves to a different position in successive rounds, with a
+workload-specific starting offset. This reduces systematic bias from always
+running one implementation first or last; it does not eliminate host noise.
+
 Timed calls include result allocation and copying to the caller's output
 tensor. The straightforward C++ baseline creates a temporary result and copies
 it to the output on every call, matching the generated implementations'

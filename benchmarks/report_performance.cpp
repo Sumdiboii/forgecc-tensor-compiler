@@ -594,7 +594,9 @@ bool writeReport(const std::filesystem::path& path, const std::filesystem::path&
               "comparison metric. Timed calls include result allocation and copying to the\n"
               "caller output; the straightforward baseline uses a temporary result and copy\n"
               "to match the generated implementations' allocation/copy boundary. Input setup\n"
-              "is outside the timed region. Compilation time is measured separately.\n\n"
+              "is outside the timed region. Warm-up and measured calls use a rotating\n"
+              "implementation order with a workload-specific starting offset to reduce\n"
+              "position bias. Compilation time is measured separately.\n\n"
            << "Input CSV: `" << input.string() << "`\n\n";
     if (!report.workloads.empty()) {
         const auto& firstWorkload = report.workloads.begin()->second;
