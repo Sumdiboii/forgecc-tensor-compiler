@@ -26,11 +26,18 @@ cmake --build build --target forgecc_report
 The benchmark reports CSV rows for a straightforward C++ baseline, the
 existing Graph IR emitter after DCE/CSE, the baseline Loop IR-generated
 implementation, and tiled Loop IR variants for matmul. Compilation time and
-generated artifact sizes are reported separately from the timed kernel calls.
+generated artifact sizes are reported separately from the timed operation calls.
 Each row retains every raw measured sample as well as aggregate statistics.
 The default inputs are deterministic and the measured output is consumed
 through a checksum. The Phase 10.3 comparison uses five warm-up iterations
 and thirty measured iterations unless overridden on the command line.
+
+Timed calls include result allocation and copying to the caller's output
+tensor. The straightforward C++ baseline creates a temporary result and copies
+it to the output on every call, matching the generated implementations'
+allocation/copy boundary; input construction remains outside the timed region.
+This keeps allocation behavior comparable without claiming the implementations
+have identical internal work.
 
 The report recomputes medians from the raw samples and defines speedup as
 `baseline median / compared median`; values above 1.0 are faster. It also

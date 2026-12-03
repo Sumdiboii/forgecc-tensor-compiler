@@ -590,8 +590,11 @@ bool writeReport(const std::filesystem::path& path, const std::filesystem::path&
               "uses the same deterministic inputs for the straightforward C++ baseline, the\n"
               "Graph IR implementation after the existing DCE/CSE passes, and the Loop IR\n"
               "generated implementation, including tiled Loop IR variants for matmul. Warm-up\n"
-              "calls are excluded from timing; median kernel execution time is the primary\n"
-              "comparison metric. Compilation time is measured separately.\n\n"
+              "calls are excluded from timing; median operation-call time is the primary\n"
+              "comparison metric. Timed calls include result allocation and copying to the\n"
+              "caller output; the straightforward baseline uses a temporary result and copy\n"
+              "to match the generated implementations' allocation/copy boundary. Input setup\n"
+              "is outside the timed region. Compilation time is measured separately.\n\n"
            << "Input CSV: `" << input.string() << "`\n\n";
     if (!report.workloads.empty()) {
         const auto& firstWorkload = report.workloads.begin()->second;
@@ -607,7 +610,7 @@ bool writeReport(const std::filesystem::path& path, const std::filesystem::path&
     writeScalingTable(output, report);
     writeArtifactTable(output, report);
     output << "## Limitations\n\n"
-              "- Compilation time is measured separately and is not included in kernel timings.\n"
+              "- Compilation time is measured separately and is not included in operation-call timings.\n"
               "- The benchmark consumes output through a checksum; this report does not replace\n"
               "  the element-by-element correctness tests.\n"
               "- Results are CPU- and system-dependent, and small workloads are sensitive to\n"

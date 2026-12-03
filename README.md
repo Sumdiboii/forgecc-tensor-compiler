@@ -232,11 +232,13 @@ The benchmark executable in [`benchmarks/cpu_benchmarks.cpp`](benchmarks/cpu_ben
 3. Baseline Loop IR code generation.
 4. Tiled Loop IR with tile sizes 8, 16, and 32.
 
-Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
+Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Timed calls include result allocation and copying to the caller output; the straightforward baseline uses a temporary result and copy to match the generated implementations' allocation/copy boundary. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
 
 ### Fresh build verification (2026-11-28)
 
 After selecting the `default` CMake configure preset, the current working-tree sources configured and built successfully with tests and benchmarks enabled. CTest discovered and passed all five registered tests: `forgecc_tests`, `forgecc_cli_compile`, `forgecc_cli_missing_source`, `forgecc_report_valid`, and `forgecc_report_malformed` (5/5 passed).
+
+The checked-in benchmark runs below were captured before the baseline allocation/copy behavior was aligned with generated implementations. Treat those measurements as historical; regenerate the benchmark CSV and report before comparing results under the current methodology.
 
 The freshly built CLI compiled and executed [`combined.fcc`](examples/e2e/combined.fcc), producing `0, 8, 0, 14`. The invalid-shape fixture failed during semantic analysis with `matmul inner dimensions are incompatible`, as expected.
 
@@ -269,7 +271,7 @@ These figures are suitable for a transparent project report, but they are not ev
 - **Validated boundaries:** graph validation, pass-manager validation, Loop IR validation, and native compiler result checks prevent later stages from silently consuming malformed data.
 - **Opt-in tiling:** tiled matmul is selected through `LoopLowererOptions` rather than replacing the baseline. This preserves a measurable reference implementation and makes tile-size trade-offs visible.
 - **Independent correctness:** expected outputs come from simple reference calculations rather than reusing generated kernels, reducing the chance that the same bug exists in both the implementation and its test oracle.
-- **Compilation versus execution:** native compilation is intentionally separate from executable execution, so compiler diagnostics and steady-state kernel timings are not conflated.
+- **Compilation versus execution:** native compilation is intentionally separate from executable execution, so compiler diagnostics and steady-state operation-call timings are not conflated.
 - **Explicit current limits:** memory planning is available as a standalone analysis/planning component but is not yet integrated into the active driver storage path. That boundary avoids pretending that planned buffer reuse already changes generated execution.
 
 ## 🚧 Current Scope and Limitations

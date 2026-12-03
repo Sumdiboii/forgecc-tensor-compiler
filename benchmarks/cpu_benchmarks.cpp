@@ -169,10 +169,9 @@ std::string baselineFunction(const Workload& workload, const TensorType& outputT
         source += ", const forgecc_optimized::Tensor& input_1";
     }
     source += ", forgecc_optimized::Tensor& output_" + std::to_string(outputId) + ") {\n";
-    source += "    output_" + std::to_string(outputId) + ".shape = " +
-              shapeInitializer(outputType.dimensions) + ";\n";
-    source += "    output_" + std::to_string(outputId) + ".data.resize(" +
-              std::to_string(*count) + ");\n";
+    source += "    forgecc_optimized::Tensor baseline_result;\n";
+    source += "    baseline_result.shape = " + shapeInitializer(outputType.dimensions) + ";\n";
+    source += "    baseline_result.data.resize(" + std::to_string(*count) + ");\n";
 
     if (workload.kind == WorkloadKind::Matmul) {
         const std::size_t rows = workload.leftShape[0];
@@ -188,13 +187,12 @@ std::string baselineFunction(const Workload& workload, const TensorType& outputT
                   " + shared] * input_1.data[shared * " + std::to_string(columns) +
                   " + column];\n";
         source += "            }\n";
-        source += "            output_" + std::to_string(outputId) + ".data[row * " +
+        source += "            baseline_result.data[row * " +
                   std::to_string(columns) + " + column] = sum;\n";
         source += "        }\n    }\n";
     } else {
-        source += "    for (std::size_t index = 0; index < output_" +
-                  std::to_string(outputId) + ".data.size(); ++index) {\n";
-        source += "        output_" + std::to_string(outputId) + ".data[index] = ";
+        source += "    for (std::size_t index = 0; index < baseline_result.data.size(); ++index) {\n";
+        source += "        baseline_result.data[index] = ";
         if (workload.kind == WorkloadKind::Relu) {
             source += "input_0.data[index] > 0.0F ? input_0.data[index] : 0.0F";
         } else {
@@ -202,6 +200,7 @@ std::string baselineFunction(const Workload& workload, const TensorType& outputT
         }
         source += ";\n    }\n";
     }
+    source += "    output_" + std::to_string(outputId) + " = baseline_result;\n";
     source += "}\n\n";
     return source;
 }
