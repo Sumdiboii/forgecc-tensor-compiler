@@ -71,6 +71,21 @@ void testCombinedMatmulAddAndReluRunsCorrectly() {
     removeOutput(output);
 }
 
+void testAssignmentsCanReferenceEarlierResults() {
+    const auto output = outputPath("forgecc-e2e-assignment-chain");
+    removeOutput(output);
+    forgecc::driver::CompilerDriver compiler({
+        "assignment-chain.fcc",
+        "A: f32[2]\nintermediate = relu(A)\nout = intermediate + A\n",
+    });
+
+    const auto result = compiler.compileAndRun(output);
+    assert(result.success);
+    assert(result.exitCode == 0);
+    assert(result.output == "0\n2\n-1\n4\n");
+    removeOutput(output);
+}
+
 } // namespace
 
 void runEndToEndTests() {
@@ -78,4 +93,5 @@ void runEndToEndTests() {
     testMatmulRunsThroughTheCompletePipeline();
     testPipelineStopsOnInvalidSource();
     testCombinedMatmulAddAndReluRunsCorrectly();
+    testAssignmentsCanReferenceEarlierResults();
 }

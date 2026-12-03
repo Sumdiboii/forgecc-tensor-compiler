@@ -53,8 +53,15 @@ void SemanticAnalyzer::analyzeDeclaration(const TensorDeclarationStatement& decl
 }
 
 void SemanticAnalyzer::analyzeAssignment(const AssignmentStatement& assignment) {
-    // Assignment targets introduce result bindings; their inferred type is deferred.
-    static_cast<void>(inferExpression(*assignment.value));
+    const std::optional<semantic::TensorType> type = inferExpression(*assignment.value);
+    if (!type.has_value()) {
+        return;
+    }
+
+    if (!symbols_.insert(semantic::Symbol{assignment.target, *type})) {
+        reportError(assignment.location(),
+                    "duplicate tensor binding '" + assignment.target + "'");
+    }
 }
 
 std::optional<semantic::TensorType> SemanticAnalyzer::inferExpression(const Expression& expression) {

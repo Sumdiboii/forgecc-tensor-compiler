@@ -40,10 +40,11 @@ void testValidProgramAndSymbols() {
 
     assert(analyzer.analyze(*program));
     assert(!analyzer.diagnostics().hasErrors());
-    assert(analyzer.symbols().size() == 2);
+    assert(analyzer.symbols().size() == 3);
     assert(analyzer.symbols().lookup("A") != nullptr);
     assert(analyzer.symbols().lookup("B") != nullptr);
-    assert(analyzer.symbols().lookup("out") == nullptr);
+    assert(analyzer.symbols().lookup("out") != nullptr);
+    assertShape(analyzer.symbols().lookup("out")->type, {2, 2});
 }
 
 void testCompatibleMatmulInfersShape() {
@@ -143,7 +144,28 @@ void testAssignmentsDoNotRequireDeclaredTargets() {
     SemanticAnalyzer analyzer;
 
     assert(analyzer.analyze(*program));
-    assert(analyzer.symbols().lookup("out") == nullptr);
+    assert(analyzer.symbols().lookup("out") != nullptr);
+    assertShape(analyzer.symbols().lookup("out")->type, {2});
+}
+
+void testAssignmentsCanReferenceEarlierResults() {
+    auto program = parseProgram(
+        "A: f32[2, 3]\nB: f32[3, 4]\nC = matmul(A, B)\nout = relu(C)");
+    SemanticAnalyzer analyzer;
+
+    assert(analyzer.analyze(*program));
+    assertShape(analyzer.symbols().lookup("C")->type, {2, 4});
+    assertShape(analyzer.symbols().lookup("out")->type, {2, 4});
+}
+
+void testAssignmentTargetsCannotBeRebound() {
+    auto program = parseProgram("A: f32[2]\nout = A\nout = relu(A)");
+    SemanticAnalyzer analyzer;
+
+    assert(!analyzer.analyze(*program));
+    assert(analyzer.diagnostics().hasErrors());
+    assert(analyzer.diagnostics().diagnostics().back().message ==
+           "duplicate tensor binding 'out'");
 }
 
 void testRegressionStatementKinds() {
@@ -164,5 +186,7 @@ void runSemanticAnalyzerTests() {
     testDuplicateDeclarations();
     testOperationValidation();
     testAssignmentsDoNotRequireDeclaredTargets();
+    testAssignmentsCanReferenceEarlierResults();
+    testAssignmentTargetsCannotBeRebound();
     testRegressionStatementKinds();
 }

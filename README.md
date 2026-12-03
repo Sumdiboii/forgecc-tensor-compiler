@@ -2,6 +2,7 @@
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=22&pause=1000&color=4F8CC9&center=true&vCenter=true&width=720&lines=Build+a+Tensor+Compiler+in+C%2B%2B20;Parse.+Optimize.+Lower.+Execute.;From+Tensor+Expressions+to+Native+CPU+Code" alt="ForgeCC typing introduction" />
 </p>
 
+
 <h1 align="center">⚒️ ForgeCC</h1>
 
 <p align="center">
@@ -109,6 +110,7 @@ The language supports:
 
 - Tensor declarations such as `A: f32[128, 256]`.
 - Assignments such as `out = A + B`.
+- Assignment results can be referenced by later statements; each tensor binding name is defined once.
 - Identifiers and parenthesized expressions.
 - Function calls `relu(x)` and `matmul(a, b)`.
 - Binary tensor arithmetic: `+`, `-`, `*`, and `/`.
@@ -303,4 +305,3 @@ Built with the help of AI pair-programming to move faster on syntax, with all ar
   <strong>Sumdiboii</strong><br />
   <a href="https://www.linkedin.com/in/sumedh-pimplikar">LinkedIn</a>
 </p>
-
