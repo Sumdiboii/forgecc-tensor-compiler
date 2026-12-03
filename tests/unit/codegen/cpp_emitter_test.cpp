@@ -2,7 +2,9 @@
 #include "forgecc/lowering/loop_lowerer.hpp"
 
 #include <cassert>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -12,11 +14,28 @@ using forgecc::codegen::SourceEmitter;
 using forgecc::common::DiagnosticEngine;
 using forgecc::ir::Graph;
 using forgecc::ir::OperationKind;
+using forgecc::lowering::Expression;
+using forgecc::lowering::ExpressionPtr;
+using forgecc::lowering::Index;
+using forgecc::lowering::Loop;
+using forgecc::lowering::LoopProgram;
 using forgecc::semantic::ElementType;
 using forgecc::semantic::TensorType;
 
 TensorType matrix() {
     return TensorType(ElementType::F32, {2, 2});
+}
+
+LoopProgram singleTensorProgram(std::vector<std::size_t> dimensions) {
+    LoopProgram program;
+    program.tensorNames.emplace(0, "out");
+    program.tensorTypes.emplace(0, TensorType(ElementType::F32, std::move(dimensions)));
+    program.outputValues.push_back(0);
+    return program;
+}
+
+ExpressionPtr constantExpression(double value) {
+    return std::make_unique<Expression>(Expression::constant(value));
 }
 
 void testSourceEmitterProducesLinesAndBlankLines() {
@@ -163,6 +182,45 @@ void testCppEmitterGeneratesTiledMatmul() {
     assert(source == emitter.generate(*program, diagnostics));
 }
 
+void testLoopCodegenRejectsOutOfBoundsIterationIndex() {
+    LoopProgram program = singleTensorProgram({1});
+    auto loop = std::make_unique<Loop>(Loop{"i", 0, 2, 1, {}});
+    loop->body.appendStore({"out", {Index::iteration("i")}}, constantExpression(1.0));
+    program.body.appendLoop(std::move(loop));
+
+    CppEmitter emitter;
+    DiagnosticEngine diagnostics;
+    assert(!emitter.generate(program, diagnostics).has_value());
+    assert(diagnostics.hasErrors());
+    assert(diagnostics.diagnostics().back().message.find("out of bounds") !=
+           std::string::npos);
+}
+
+void testLoopCodegenRejectsOutOfBoundsConstantIndex() {
+    LoopProgram program = singleTensorProgram({1});
+    program.body.appendStore({"out", {Index::constantValue(1)}}, constantExpression(1.0));
+
+    CppEmitter emitter;
+    DiagnosticEngine diagnostics;
+    assert(!emitter.generate(program, diagnostics).has_value());
+    assert(diagnostics.hasErrors());
+    assert(diagnostics.diagnostics().back().message.find("out of bounds") !=
+           std::string::npos);
+}
+
+void testLoopCodegenAcceptsInBoundsSteppedRange() {
+    LoopProgram program = singleTensorProgram({6});
+    auto loop = std::make_unique<Loop>(Loop{"i", 1, 7, 4, {}});
+    loop->body.appendStore({"out", {Index::iteration("i")}}, constantExpression(1.0));
+    program.body.appendLoop(std::move(loop));
+
+    CppEmitter emitter;
+    DiagnosticEngine diagnostics;
+    const auto source = emitter.generate(program, diagnostics);
+    assert(source.has_value());
+    assert(!diagnostics.hasErrors());
+}
+
 } // namespace
 
 void runCppEmitterTests() {
@@ -175,4 +233,7 @@ void runCppEmitterTests() {
     testCppEmitterRejectsInvalidNamespaceNames();
     testCppEmitterSupportsElementwiseBinaryOperations();
     testCppEmitterGeneratesTiledMatmul();
+    testLoopCodegenRejectsOutOfBoundsIterationIndex();
+    testLoopCodegenRejectsOutOfBoundsConstantIndex();
+    testLoopCodegenAcceptsInBoundsSteppedRange();
 }

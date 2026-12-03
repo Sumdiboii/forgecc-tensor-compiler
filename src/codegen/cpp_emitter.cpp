@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <system_error>
@@ -265,9 +266,15 @@ std::string loopValueVariable(ir::ValueId valueId, bool isInput) {
 }
 
 struct LoopCodegenContext {
+    struct LoopRange {
+        std::size_t start;
+        std::size_t bound;
+        std::size_t step;
+    };
+
     const lowering::LoopProgram& program;
     common::DiagnosticEngine& diagnostics;
-    std::set<std::string> loopVariables;
+    std::map<std::string, LoopRange> loopVariables;
     std::set<ir::ValueId> inputValues;
 
     [[nodiscard]] const semantic::TensorType* tensorType(std::string_view name) const {
@@ -305,14 +312,29 @@ struct LoopCodegenContext {
 };
 
 std::optional<std::string> emitLoopIndex(const lowering::Index& index,
+                                         std::size_t dimension,
                                          LoopCodegenContext& context) {
     switch (index.kind) {
     case lowering::Index::Kind::Constant:
+        if (index.constant >= dimension) {
+            context.report("tensor index is out of bounds");
+            return std::nullopt;
+        }
         return std::to_string(index.constant);
     case lowering::Index::Kind::IterationVariable:
-        if (!context.loopVariables.contains(index.variable)) {
+        if (const auto loop = context.loopVariables.find(index.variable);
+            loop == context.loopVariables.end()) {
             context.report("tensor index uses an inactive loop variable");
             return std::nullopt;
+        } else if (loop->second.start < loop->second.bound) {
+            const std::size_t lastIteration =
+                loop->second.start +
+                ((loop->second.bound - 1 - loop->second.start) / loop->second.step) *
+                    loop->second.step;
+            if (lastIteration >= dimension) {
+                context.report("tensor index is out of bounds for its loop range");
+                return std::nullopt;
+            }
         }
         return index.variable;
     }
@@ -336,7 +358,8 @@ std::optional<std::string> emitTensorAccess(const lowering::TensorElement& eleme
 
     std::string offset;
     for (std::size_t index = 0; index < element.indices.size(); ++index) {
-        const auto indexExpression = emitLoopIndex(element.indices[index], context);
+        const auto indexExpression =
+            emitLoopIndex(element.indices[index], type->dimensions[index], context);
         if (!indexExpression.has_value()) {
             return std::nullopt;
         }
@@ -574,7 +597,9 @@ bool emitLoopBlock(SourceEmitter& emitter, const lowering::Block& block,
                          std::to_string(loopValue.start) + "; " + loopValue.variable + " < " +
                          std::to_string(loopValue.bound) + "; " + loopValue.variable + " += " +
                          std::to_string(loopValue.step) + ") {");
-        context.loopVariables.insert(loopValue.variable);
+        context.loopVariables.emplace(
+            loopValue.variable,
+            LoopCodegenContext::LoopRange{loopValue.start, loopValue.bound, loopValue.step});
         if (!emitLoopBlock(emitter, loopValue.body, context, indentation + 4)) {
             return false;
         }
