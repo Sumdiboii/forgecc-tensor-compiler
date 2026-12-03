@@ -6,7 +6,7 @@
 <h1 align="center">⚒️ ForgeCC</h1>
 
 <p align="center">
-  A small, ahead-of-time tensor expression compiler that turns a custom source language into native C++20 CPU executables.
+  A small tensor expression compiler that turns a custom source language into native C++20 CPU executables.
 </p>
 
 <p align="center">
@@ -139,7 +139,7 @@ cmake --build build -j2
 ctest --test-dir build --output-on-failure
 ```
 
-The repository's latest verification reports 5/5 CTest tests passing. The main `forgecc_tests` executable contains the broader unit, lowering, native-execution, and correctness coverage; the remaining CTest entries exercise CLI and report-generator integration.
+As of 2026-12-03, a clean out-of-tree configure and build passed all five registered CTest tests. The main `forgecc_tests` executable contains the broader unit, lowering, native-execution, and correctness coverage; the remaining CTest entries exercise CLI and report-generator integration.
 
 ### Compile and execute a program
 
@@ -208,7 +208,7 @@ Testing covers both isolated compiler components and real native execution:
 - Correctness tests compare generated executable output with independent C++ reference calculations for elementwise arithmetic, ReLU, rectangular matmul, and combined expressions.
 - CLI and report-generator integration are registered with CTest.
 
-The latest project verification reports **5/5 CTest tests passed**. This is distinct from the broader set of tests invoked inside `forgecc_tests`.
+The 2026-12-03 verification passed **5/5 CTest tests** in a clean out-of-tree build. This is distinct from the broader set of tests invoked inside `forgecc_tests`.
 
 The additional end-to-end fixtures under [`examples/e2e/`](examples/e2e/) are:
 
@@ -232,26 +232,15 @@ The benchmark executable in [`benchmarks/cpu_benchmarks.cpp`](benchmarks/cpu_ben
 3. Baseline Loop IR code generation.
 4. Tiled Loop IR with tile sizes 8, 16, and 32.
 
-Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Timed calls include result allocation and copying to the caller output; the straightforward baseline uses a temporary result and copy to match the generated implementations' allocation/copy boundary. Warm-up and measured calls use a rotating implementation order with a workload-specific starting offset to reduce position bias. Checksums keep computed outputs observable, and the raw CSV records every sample plus summary statistics and compilation metadata. Regeneration instructions are documented in [`benchmarks/README.md`](benchmarks/README.md).
+Each benchmark session uses five warmup iterations and thirty measured iterations unless overridden. Timing wraps each operation call and excludes input setup, output formatting, and native compilation. Timed calls include result allocation and copying to the caller output. The handwritten C++ baseline uses a temporary result and copy to match that allocation/copy boundary, and implementation order rotates between rounds to reduce position bias. Checksums keep computed outputs observable; the raw CSV records samples and summary statistics. See [`benchmarks/README.md`](benchmarks/README.md) for the full methodology.
 
-### Fresh build verification (2026-11-28)
+### Archived benchmark results (2026-11-28)
 
-After selecting the `default` CMake configure preset, the current working-tree sources configured and built successfully with tests and benchmarks enabled. CTest discovered and passed all five registered tests: `forgecc_tests`, `forgecc_cli_compile`, `forgecc_cli_missing_source`, `forgecc_report_valid`, and `forgecc_report_malformed` (5/5 passed).
+The checked-in CSVs and reports are historical snapshots, captured before allocation/copy parity and rotating implementation order were added. They should not be treated as results from the current benchmark methodology. Their reports are retained for transparency: [first raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks.csv), [first report](benchmarks/results/fresh_build_2026-11-28_performance_report.md), [repeat raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks_repeat.csv), and [repeat report](benchmarks/results/fresh_build_2026-11-28_performance_report_repeat.md).
 
-The checked-in benchmark runs below were captured before the baseline allocation/copy behavior and rotating implementation order were added. Treat those measurements as historical; regenerate the benchmark CSV and report before comparing results under the current methodology.
+There is an additional current comparability limitation: generated Graph IR and Loop IR `compute` functions validate every input's shape and element count on each call, while the handwritten baseline does not. Thus, although result allocation and copying are aligned, the timed implementations do not perform identical work. The checked-in benchmark data also does not record the host, OS, or compiler version. No current speedup claim is made from these measurements; a fair comparison requires matching input-validation behavior or excluding validation consistently from every timed implementation, then recording environment metadata and regenerating the results.
 
-The freshly built CLI compiled and executed [`combined.fcc`](examples/e2e/combined.fcc), producing `0, 8, 0, 14`. The invalid-shape fixture failed during semantic analysis with `matmul inner dimensions are incompatible`, as expected.
-
-The freshly built benchmark ran 14 workloads with 5 warmups and 30 measured iterations, recording 2,160 raw samples. All implementation checksums matched the baseline. Representative median kernel times from this run, in nanoseconds:
-
-| Workload | Baseline | Graph IR | Loop IR | Tiled-32 |
-| -------- | -------: | -------: | ------: | -------: |
-| add-1024 | 17,210 | 16,520 | 12,793 | n/a |
-| relu-4096 | 53,049.5 | 61,328 | 71,936.5 | n/a |
-| matmul-32 | 262,040 | 265,190.5 | 588,234.5 | 334,760.5 |
-| matmul-128 | 15,902,873.5 | 16,454,605.5 | 35,618,351 | 22,637,780 |
-
-These figures are suitable for a transparent project report, but they are not evidence of a generally faster backend. On 128×128 matmul, Loop IR took about 2.24× the baseline time and tiled-32 about 1.42×. On add-1024, Loop IR was about 1.34× as fast as baseline. A second run of the freshly built benchmark showed 128×128 medians of 10,238,950.5 ns (baseline), 23,321,708.5 ns (Loop IR), and 14,534,481.5 ns (tiled-32). Absolute timings shifted between runs, but the relative result was similar: tiled-32 was around 1.6× faster than Loop IR and still around 1.42× slower than the baseline. This confirms the build, test, CLI, and benchmark paths work in this checkout, while showing performance depends on operation and workload size. The [first raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks.csv), [first report](benchmarks/results/fresh_build_2026-11-28_performance_report.md), [repeat raw CSV](benchmarks/results/fresh_build_2026-11-28_cpu_benchmarks_repeat.csv), and [repeat report](benchmarks/results/fresh_build_2026-11-28_performance_report_repeat.md) contain both complete runs. Kernel time excludes input setup, output formatting, and native compilation. **Generated kernels are currently compiled without an optimization flag**: the native compiler passes `-std=c++20` but no `-O` option ([implementation](src/native/native_compiler.cpp)). Treat the measurements as the current unoptimized baseline, not the backend's optimized performance ceiling. Results are host- and load-dependent.
+The current native compiler invocation passes `-std=c++20` without an explicit optimization flag ([implementation](src/native/native_compiler.cpp)). Results from that invocation would characterize the current compiler settings, not an optimized performance ceiling.
 
 ## 🛠️ Technology Stack
 

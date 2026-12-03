@@ -1,5 +1,11 @@
 # ForgeCC Performance Report
 
+> Historical result from 2026-11-28. This run predates allocation/copy parity
+> and rotating implementation order. In addition, generated implementations
+> perform per-call input shape and element-count checks that the handwritten
+> baseline does not. These numbers are retained as an archived record, not as a
+> fair current speedup comparison.
+
 ## Methodology
 
 This report was generated from saved Phase 10.3 CSV measurements. Each workload
@@ -251,6 +257,9 @@ These values are separate from steady-state execution timing.
   the element-by-element correctness tests.
 - Results are CPU- and system-dependent, and small workloads are sensitive to
   scheduling and timer resolution.
+- The timed generated `compute` calls validate each input's shape and element
+  count; the handwritten baseline does not. Timed work is therefore asymmetric.
+- The CSV does not record host, operating system, or compiler-version metadata.
 - Hardware counters are not collected automatically. If Linux `perf` is available,
   it can be used separately, for example: `perf stat -e cycles,instructions,cache-misses
   ./build/benchmarks/forgecc_benchmarks ...`. Counter availability depends on
@@ -271,4 +280,6 @@ The tables above report measured differences only. Small workloads may remain fa
 with the baseline because tiled-loop and boundary overhead dominates. Larger
 workloads may benefit from cache blocking, but the best tile size is workload- and
 machine-dependent. Additional repeated runs and hardware counters are needed to
-separate locality effects from system noise.
+separate locality effects from system noise. Because input validation is timed
+only for generated implementations, the ratios above are not an equal-work
+comparison and should not be presented as fair speedups.

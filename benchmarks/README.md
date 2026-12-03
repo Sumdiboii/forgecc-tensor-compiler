@@ -29,8 +29,8 @@ implementation, and tiled Loop IR variants for matmul. Compilation time and
 generated artifact sizes are reported separately from the timed operation calls.
 Each row retains every raw measured sample as well as aggregate statistics.
 The default inputs are deterministic and the measured output is consumed
-through a checksum. The Phase 10.3 comparison uses five warm-up iterations
-and thirty measured iterations unless overridden on the command line.
+through a checksum. The defaults are five warm-up iterations and thirty
+measured iterations unless overridden on the command line.
 
 Warm-up and measured calls are interleaved in a rotating implementation order:
 each implementation moves to a different position in successive rounds, with a
@@ -41,8 +41,16 @@ Timed calls include result allocation and copying to the caller's output
 tensor. The straightforward C++ baseline creates a temporary result and copies
 it to the output on every call, matching the generated implementations'
 allocation/copy boundary; input construction remains outside the timed region.
-This keeps allocation behavior comparable without claiming the implementations
-have identical internal work.
+Generated Graph IR and Loop IR `compute` functions also validate input shape
+and element count on every call, while the handwritten baseline does not. The
+allocation/copy boundary is therefore aligned, but the implementations do not
+perform identical timed work. Do not interpret the ratios as a fair kernel
+speedup until validation is matched or the timed region is moved inside the
+generated validation boundary.
+
+The CSV does not record host, operating system, or compiler-version metadata.
+Record those details alongside future results before comparing runs across
+machines or compiler versions.
 
 The report recomputes medians from the raw samples and defines speedup as
 `baseline median / compared median`; values above 1.0 are faster. It also
