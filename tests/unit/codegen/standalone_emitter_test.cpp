@@ -3,6 +3,7 @@
 #include "forgecc/ir/graph.hpp"
 #include "forgecc/lowering/loop_lowerer.hpp"
 #include "forgecc/native/native_compiler.hpp"
+#include "forgecc/native/native_executor.hpp"
 
 #include <cassert>
 #include <filesystem>
@@ -109,6 +110,37 @@ void testLoopProgramEmitterRejectsUnknownTensor() {
     assert(diagnostics.hasErrors());
 }
 
+void testStandaloneEmitterPreservesSmallLoopConstants() {
+    forgecc::lowering::LoopProgram program;
+    program.tensorNames.emplace(1, "out");
+    program.tensorTypes.emplace(1, f32({1}));
+    program.outputValues.push_back(1);
+    program.body.appendStore(
+        {"out", {forgecc::lowering::Index::constantValue(0)}},
+        std::make_unique<forgecc::lowering::Expression>(
+            forgecc::lowering::Expression::constant(4.0e-7)));
+
+    forgecc::codegen::StandaloneEmitter emitter;
+    forgecc::common::DiagnosticEngine diagnostics;
+    const auto source = emitter.generate(program, diagnostics);
+    assert(source.has_value());
+    assert(!diagnostics.hasErrors());
+    assert(source->find("e-07F") != std::string::npos);
+    assert(source->find("0.000000F") == std::string::npos);
+
+    const auto output =
+        std::filesystem::temp_directory_path() / "forgecc-standalone-constant-precision-test";
+    std::error_code error;
+    std::filesystem::remove(output, error);
+    const auto compilation = forgecc::native::NativeCompiler{}.compile(*source, output);
+    assert(compilation.success);
+
+    const auto execution = forgecc::native::NativeExecutor{}.execute(output);
+    assert(execution.success);
+    assert(execution.output == "4e-07\n");
+    std::filesystem::remove(output, error);
+}
+
 } // namespace
 
 void runStandaloneEmitterTests() {
@@ -116,4 +148,5 @@ void runStandaloneEmitterTests() {
     testStandaloneEmitterProvidesExecutableWrapper();
     testStandaloneSourceCompilesToExecutable();
     testLoopProgramEmitterRejectsUnknownTensor();
+    testStandaloneEmitterPreservesSmallLoopConstants();
 }

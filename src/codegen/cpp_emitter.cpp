@@ -3,10 +3,13 @@
 #include "forgecc/lowering/loop_lowerer.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
+#include <cmath>
 #include <limits>
 #include <set>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -364,7 +367,26 @@ std::optional<std::string> emitTensorAccess(const lowering::TensorElement& eleme
 std::optional<std::string> emitLoopExpression(const lowering::Expression& expression,
                                               LoopCodegenContext& context) {
     if (const auto* constant = std::get_if<double>(&expression.storage)) {
-        return std::to_string(*constant) + "F";
+        if (!std::isfinite(*constant)) {
+            context.report("loop IR constants must be finite");
+            return std::nullopt;
+        }
+
+        char buffer[128];
+        const auto conversion = std::to_chars(
+            buffer, buffer + sizeof(buffer), *constant, std::chars_format::general,
+            std::numeric_limits<double>::max_digits10);
+        if (conversion.ec != std::errc{}) {
+            context.report("could not format loop IR constant");
+            return std::nullopt;
+        }
+
+        std::string literal(buffer, conversion.ptr);
+        if (literal.find_first_of(".eE") == std::string::npos) {
+            literal += ".0";
+        }
+        literal += "F";
+        return literal;
     }
     if (const auto* element = std::get_if<lowering::TensorElement>(&expression.storage)) {
         return emitTensorAccess(*element, context);
