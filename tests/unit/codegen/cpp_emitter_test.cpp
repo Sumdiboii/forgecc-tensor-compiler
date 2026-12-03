@@ -1,7 +1,10 @@
 #include "forgecc/codegen/cpp_emitter.hpp"
 #include "forgecc/lowering/loop_lowerer.hpp"
+#include "forgecc/native/native_compiler.hpp"
+#include "forgecc/native/native_executor.hpp"
 
 #include <cassert>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,6 +27,57 @@ using forgecc::semantic::TensorType;
 
 TensorType matrix() {
     return TensorType(ElementType::F32, {2, 2});
+}
+
+void runInputValidationProgram(std::string source, const std::string& name) {
+    source += R"(
+#include <iostream>
+int main() {
+    using forgecc_generated::Tensor;
+    Tensor valid;
+    valid.shape = {2, 2};
+    valid.data = {-1.0F, 2.0F, -3.0F, 4.0F};
+    Tensor output;
+    forgecc_generated::compute(valid, output);
+    if (output.data != std::vector<float>{0.0F, 2.0F, 0.0F, 4.0F}) {
+        return 1;
+    }
+    std::cout << "valid input accepted\n";
+
+    Tensor wrongShape;
+    wrongShape.shape = {1, 4};
+    wrongShape.data.resize(4);
+    try {
+        forgecc_generated::compute(wrongShape, output);
+        std::cout << "wrong shape accepted\n";
+    } catch (const std::invalid_argument&) {
+        std::cout << "wrong shape rejected\n";
+    }
+
+    Tensor wrongDataSize;
+    wrongDataSize.shape = {2, 2};
+    wrongDataSize.data.resize(3);
+    try {
+        forgecc_generated::compute(wrongDataSize, output);
+        std::cout << "wrong data size accepted\n";
+    } catch (const std::invalid_argument&) {
+        std::cout << "wrong data size rejected\n";
+    }
+}
+)";
+
+    const auto executable =
+        std::filesystem::temp_directory_path() / ("forgecc-input-validation-" + name);
+    std::error_code error;
+    std::filesystem::remove(executable, error);
+    const auto compilation = forgecc::native::NativeCompiler{}.compile(source, executable);
+    assert(compilation.success);
+
+    const auto execution = forgecc::native::NativeExecutor{}.execute(executable);
+    std::filesystem::remove(executable, error);
+    assert(execution.success);
+    assert(execution.output ==
+           "valid input accepted\nwrong shape rejected\nwrong data size rejected\n");
 }
 
 LoopProgram singleTensorProgram(std::vector<std::size_t> dimensions) {
@@ -79,6 +133,30 @@ void testCppEmitterGeneratesDeterministicSkeleton() {
     assert(source->find("value_1.data[index]") != std::string::npos);
     assert(source->find("output_1 = value_1;") != std::string::npos);
     assert(source == emitter.generate(graph, diagnostics));
+}
+
+void testGeneratedComputeValidatesInputShapesAndStorage() {
+    Graph graph;
+    const auto input = graph.addInput("A", matrix());
+    const auto node = graph.addNode(OperationKind::Relu, {input}, matrix());
+    graph.addOutput(graph.node(node).output);
+
+    DiagnosticEngine graphDiagnostics;
+    CppEmitter graphEmitter;
+    const auto graphSource = graphEmitter.generate(graph, graphDiagnostics);
+    assert(graphSource.has_value());
+    assert(!graphDiagnostics.hasErrors());
+    runInputValidationProgram(*graphSource, "graph");
+
+    forgecc::lowering::LoopLowerer lowerer;
+    const auto loopProgram = lowerer.lower(graph);
+    assert(loopProgram.has_value());
+    DiagnosticEngine loopDiagnostics;
+    CppEmitter loopEmitter;
+    const auto loopSource = loopEmitter.generate(*loopProgram, loopDiagnostics);
+    assert(loopSource.has_value());
+    assert(!loopDiagnostics.hasErrors());
+    runInputValidationProgram(*loopSource, "loop");
 }
 
 void testCppEmitterUsesTopologicalOrderForChainedOperations() {
@@ -227,6 +305,7 @@ void runCppEmitterTests() {
     testSourceEmitterProducesLinesAndBlankLines();
     testSourceEmitterOutputIsDeterministic();
     testCppEmitterGeneratesDeterministicSkeleton();
+    testGeneratedComputeValidatesInputShapesAndStorage();
     testCppEmitterUsesTopologicalOrderForChainedOperations();
     testCppEmitterRejectsIncompatibleMatmulShapes();
     testCppEmitterRejectsInvalidGraphs();
