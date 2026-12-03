@@ -260,6 +260,32 @@ void testCppEmitterGeneratesTiledMatmul() {
     assert(source == emitter.generate(*program, diagnostics));
 }
 
+void testTiledMatmulRejectsOutputAliasingEitherOperand() {
+    const auto makeProgram = [](bool aliasLeft) {
+        LoopProgram program;
+        program.tensorNames.emplace(0, "B");
+        program.tensorNames.emplace(1, "M");
+        program.tensorTypes.emplace(0, matrix());
+        program.tensorTypes.emplace(1, matrix());
+        program.inputValues.push_back(0);
+        program.outputValues.push_back(1);
+        program.body.instructions.push_back(forgecc::lowering::Instruction::tiledMatmul(
+            {aliasLeft ? "M" : "B", aliasLeft ? "B" : "M", "M", 2, 2, 2, 1}));
+        return program;
+    };
+
+    for (const bool aliasLeft : {true, false}) {
+        const LoopProgram program = makeProgram(aliasLeft);
+        DiagnosticEngine diagnostics;
+        CppEmitter emitter;
+
+        assert(!emitter.generate(program, diagnostics).has_value());
+        assert(diagnostics.hasErrors());
+        assert(diagnostics.diagnostics().back().message.find("must not alias") !=
+               std::string::npos);
+    }
+}
+
 void testLoopCodegenRejectsOutOfBoundsIterationIndex() {
     LoopProgram program = singleTensorProgram({1});
     auto loop = std::make_unique<Loop>(Loop{"i", 0, 2, 1, {}});
@@ -312,6 +338,7 @@ void runCppEmitterTests() {
     testCppEmitterRejectsInvalidNamespaceNames();
     testCppEmitterSupportsElementwiseBinaryOperations();
     testCppEmitterGeneratesTiledMatmul();
+    testTiledMatmulRejectsOutputAliasingEitherOperand();
     testLoopCodegenRejectsOutOfBoundsIterationIndex();
     testLoopCodegenRejectsOutOfBoundsConstantIndex();
     testLoopCodegenAcceptsInBoundsSteppedRange();

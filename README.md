@@ -281,6 +281,7 @@ These figures are suitable for a transparent project report, but they are not ev
 - Supported operations are ReLU, rank-2 matrix multiplication, and elementwise `+`, `-`, `*`, and `/`.
 - Standalone inputs use deterministic initialization; arbitrary runtime tensor loading is not implemented.
 - Generated `compute` functions validate each input tensor's shape and element count, throwing `std::invalid_argument` when either does not match the compiled program.
+- Tiled Loop IR code generation rejects matrix multiplication when its output aliases either operand.
 - Generated C++ source is temporary and removed after native compilation, so persistent generated-source inspection is not currently part of the CLI workflow.
 - Memory planning validates lifetimes and buffer reuse decisions but is not yet connected to executable storage allocation.
 - The native process implementation targets Linux/POSIX behavior and uses the system C++ compiler.

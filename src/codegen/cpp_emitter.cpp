@@ -500,6 +500,10 @@ bool emitTiledMatmul(SourceEmitter& emitter,
         context.report("tiled matmul refers to an unknown tensor");
         return false;
     }
+    if (*outputValue == *leftValue || *outputValue == *rightValue) {
+        context.report("tiled matmul output must not alias either input tensor");
+        return false;
+    }
     if (context.isInput(*outputValue) || leftType->elementType != semantic::ElementType::F32 ||
         rightType->elementType != semantic::ElementType::F32 ||
         outputType->elementType != semantic::ElementType::F32 ||
